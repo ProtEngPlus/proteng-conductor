@@ -6,7 +6,7 @@ Pipeline orchestrator of ProtEngPlus (Go, Gin, MongoDB, RabbitMQ). It stores job
 
 ## Commands
 
-- `make check` before finishing any change: gofmt check, `go vet`, `go test`. CI currently runs only gofmt and vet; tests join CI with PR #124, so run them locally.
+- `make check` before finishing any change: gofmt check, `go vet`, `go test`. CI runs the same three in `test-build-dev.yaml`: job `Format & Vet` and job `Unit Test`, which runs `go test -race -coverprofile` and prints a coverage summary.
 - `make fmt`, `make run` (needs RabbitMQ and MongoDB from `make -C ../manual-guides-2023 infra-up`), `make test-race`, `make build`.
 - `make mocks` after changing an interface that has `//go:generate mockgen`. Use `github.com/golang/mock/mockgen@v1.6.0` to match `go.mod`; `go.uber.org/mock` generates different imports.
 - On Windows a CRLF working tree makes `gofmt -l` list every file; that is a checkout problem, not a code problem.

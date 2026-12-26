@@ -27,6 +27,16 @@ func WithEvaluationRepositories(runs repositories.EvaluationRunRepository, resul
 	}
 }
 
+// WithEvaluationTimeout sets how long a run may wait for one plugin's result.
+// A value of zero or less keeps defaultEvaluationTimeout.
+func WithEvaluationTimeout(timeout time.Duration) Option {
+	return func(con *conductor) {
+		if timeout > 0 {
+			con.evaluationTimeout = timeout
+		}
+	}
+}
+
 // receiveEvaluation stores the results of a run's current plugin, then dispatches
 // the next plugin, or finishes the run and completes the parent job when it was
 // the last one. A failed plugin never fails the job or stops the other plugins.

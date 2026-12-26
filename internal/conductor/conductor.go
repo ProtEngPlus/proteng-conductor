@@ -23,6 +23,7 @@ type conductor struct {
 	publisher                  rmqPublisher.Publisher
 	evaluationRunRepository    repositories.EvaluationRunRepository
 	evaluationResultRepository repositories.EvaluationResultRepository
+	evaluationTimeout          time.Duration
 }
 
 type Conductor interface {
@@ -43,6 +44,7 @@ func NewConductor(
 	options ...Option,
 ) *conductor {
 	con := &conductor{
+		evaluationTimeout:        defaultEvaluationTimeout,
 		jobRepository:            jobRepository,
 		mutationRepository:       mutationRepository,
 		queryResultRepository:    queryResultRepository,

@@ -136,7 +136,7 @@ func TestEvaluationAdvanceFailureIsRetried(t *testing.T) {
 
 func TestSweeperMovesATimedOutPluginOn(t *testing.T) {
 	f := newSequenceFixture(t)
-	cutoff := time.Now().Add(-evaluationTimeout)
+	cutoff := time.Now().Add(-defaultEvaluationTimeout)
 	f.runs.run.PluginStartedAt = cutoff.Add(-time.Minute)
 	f.expectDispatchTo("kcat", nil, nil)
 

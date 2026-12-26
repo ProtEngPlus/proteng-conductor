@@ -22,7 +22,7 @@ func newSequenceFixture(t *testing.T) *evaluationFixture {
 }
 
 func (f *evaluationFixture) expectDispatchTo(plugin string, err error, sent *[]byte) {
-	f.deps.publisher.EXPECT().PublishWithTopic(gomock.Any(), "evaluation."+plugin, gomock.Any()).
+	f.deps.publisher.EXPECT().PublishToEvaluationPlugin(gomock.Any(), plugin, gomock.Any()).
 		DoAndReturn(func(_ context.Context, _ string, body []byte) error {
 			if sent != nil {
 				*sent = body

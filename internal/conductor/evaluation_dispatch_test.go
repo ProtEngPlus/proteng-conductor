@@ -100,7 +100,7 @@ func (f *dispatchFixture) expectJobSaved() {
 }
 
 func (f *dispatchFixture) expectDispatch(err error) {
-	f.deps.publisher.EXPECT().PublishWithTopic(gomock.Any(), "evaluation.mock", gomock.Any()).
+	f.deps.publisher.EXPECT().PublishToEvaluationPlugin(gomock.Any(), "mock", gomock.Any()).
 		DoAndReturn(func(_ context.Context, _ string, body []byte) error {
 			f.events = append(f.events, "publish")
 			f.sent = body

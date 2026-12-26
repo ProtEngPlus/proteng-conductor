@@ -124,7 +124,7 @@ func (con *conductor) dispatchCurrentPlugin(job *models.Job, run *models.Evaluat
 		plugin := run.CurrentPlugin()
 		body, err := json.Marshal(evaluationRequest(job, run, candidates))
 		if err == nil {
-			err = con.publisher.PublishWithTopic(context.Background(), "evaluation."+plugin, body)
+			err = con.publisher.PublishToEvaluationPlugin(context.Background(), plugin, body)
 		}
 		if err == nil {
 			return true, nil

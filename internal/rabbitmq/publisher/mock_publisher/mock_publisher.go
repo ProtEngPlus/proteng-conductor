@@ -48,6 +48,20 @@ func (mr *MockPublisherMockRecorder) PublishDefaultExchange(ctx, queueName, body
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PublishDefaultExchange", reflect.TypeOf((*MockPublisher)(nil).PublishDefaultExchange), ctx, queueName, body)
 }
 
+// PublishToEvaluationPlugin mocks base method.
+func (m *MockPublisher) PublishToEvaluationPlugin(ctx context.Context, plugin string, body []byte) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "PublishToEvaluationPlugin", ctx, plugin, body)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// PublishToEvaluationPlugin indicates an expected call of PublishToEvaluationPlugin.
+func (mr *MockPublisherMockRecorder) PublishToEvaluationPlugin(ctx, plugin, body interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PublishToEvaluationPlugin", reflect.TypeOf((*MockPublisher)(nil).PublishToEvaluationPlugin), ctx, plugin, body)
+}
+
 // PublishWithTopic mocks base method.
 func (m *MockPublisher) PublishWithTopic(ctx context.Context, routingKey string, body []byte) error {
 	m.ctrl.T.Helper()

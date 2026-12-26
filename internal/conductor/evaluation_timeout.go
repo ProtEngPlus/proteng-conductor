@@ -13,15 +13,18 @@ import (
 )
 
 const (
-	// evaluationTimeout is how long a run may stay ongoing without a result.
-	// It leaves room for slow plugins such as DDGemb on many mutants.
-	evaluationTimeout       = 30 * time.Minute
-	evaluationSweepInterval = time.Minute
+	// defaultEvaluationTimeout is how long a run may stay ongoing without a
+	// result when EVALUATION_TIMEOUT is unset. Raise it for a plugin that is
+	// slow by design, such as DDGemb on many mutants
+	defaultEvaluationTimeout = 10 * time.Minute
+	evaluationSweepInterval  = time.Minute
 )
 
 // RunEvaluationSweeper fails runs that got no result in time until ctx ends.
-// A request to a missing worker is dropped by RabbitMQ without an error, so
-// without this check such a run, and its job, would stay ongoing forever.
+// A plugin with no consumer now fails the dispatch itself, so what is left for
+// this check is a plugin that took the work and never answered: the consumer
+// acks on delivery, so nothing redelivers the message and the run, and its job,
+// would stay ongoing forever.
 func (con *conductor) RunEvaluationSweeper(ctx context.Context) {
 	if con.evaluationRunRepository == nil {
 		return
@@ -33,7 +36,7 @@ func (con *conductor) RunEvaluationSweeper(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
-			if err := con.sweepStaleEvaluations(now.Add(-evaluationTimeout)); err != nil {
+			if err := con.sweepStaleEvaluations(now.Add(-con.evaluationTimeout)); err != nil {
 				logger.Errorf("Conductor: evaluation sweeper: %v", err)
 			}
 		}
@@ -51,7 +54,7 @@ func (con *conductor) sweepStaleEvaluations(pluginStartedBefore time.Time) error
 	}
 	for _, run := range runs {
 		pluginError := fmt.Sprintf("%s: timed out: no result from evaluation.%s within %s",
-			run.CurrentPlugin(), run.CurrentPlugin(), evaluationTimeout)
+			run.CurrentPlugin(), run.CurrentPlugin(), con.evaluationTimeout)
 		job, candidates, err := con.evaluationContext(run)
 		if errors.Is(err, mongo.ErrNoDocuments) {
 			con.stopOrphanedRun(run, fmt.Sprintf("%s; run stopped: %v", pluginError, err))

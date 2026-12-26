@@ -13,7 +13,7 @@ import (
 )
 
 func TestSweepStaleEvaluations(t *testing.T) {
-	cutoff := time.Now().Add(-evaluationTimeout)
+	cutoff := time.Now().Add(-defaultEvaluationTimeout)
 
 	t.Run("stale run fails and completes its job", func(tt *testing.T) {
 		f := newEvaluationFixture(tt)
@@ -103,4 +103,30 @@ func TestSweepStaleEvaluations(t *testing.T) {
 
 		require.ErrorIs(tt, f.con.sweepStaleEvaluations(cutoff), f.runs.staleErr)
 	})
+}
+
+func TestWithEvaluationTimeout(t *testing.T) {
+	con, _, finish := newTestConductor(t)
+	t.Cleanup(finish)
+
+	require.Equal(t, defaultEvaluationTimeout, con.evaluationTimeout)
+
+	WithEvaluationTimeout(2 * time.Minute)(con)
+	require.Equal(t, 2*time.Minute, con.evaluationTimeout)
+
+	// an unset EVALUATION_TIMEOUT arrives as zero and must not disable the sweep
+	WithEvaluationTimeout(0)(con)
+	require.Equal(t, 2*time.Minute, con.evaluationTimeout)
+}
+
+func TestSweepStaleEvaluationsReportsTheConfiguredTimeout(t *testing.T) {
+	f := newEvaluationFixture(t)
+	WithEvaluationTimeout(90 * time.Second)(f.con)
+	f.job.State = enum.JobStateOnGoing
+	f.runs.run.PluginStartedAt = time.Now().Add(-2 * time.Minute)
+	f.deps.jobRepository.EXPECT().Update(f.job.Id.Hex(), gomock.Any()).Return(nil)
+
+	require.NoError(t, f.con.sweepStaleEvaluations(time.Now().Add(-90*time.Second)))
+
+	require.Contains(t, f.runs.run.Error, "within 1m30s")
 }

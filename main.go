@@ -62,7 +62,8 @@ func main() {
 	}
 	rabbitPublisher := rmqPublisher.NewPublisher()
 	conductor := conductor.NewConductor(jobRepository, mutationRepository, queryResultRepository, mutationResultRepository, rabbitPublisher,
-		conductor.WithEvaluationRepositories(evaluationRunRepository, evaluationResultRepository))
+		conductor.WithEvaluationRepositories(evaluationRunRepository, evaluationResultRepository),
+		conductor.WithEvaluationTimeout(config.Config.EvaluationTimeout))
 	rabbitConsumer := rmqConsumer.NewConsumer(conductor)
 
 	amqpURL := config.Config.RabbitMqUrl

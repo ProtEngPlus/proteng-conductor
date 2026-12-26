@@ -21,7 +21,7 @@ Pipeline orchestrator of ProtEngPlus (Go, Gin, MongoDB, RabbitMQ). It stores job
 ## Things that break
 
 - `updateJobData` applies a result when the stage matches, without checking that the job is still `ONGOING`; `Orchestrate` checks the state only after the update. A late result can move a job that was set to `FAILED`. Keep this in mind when touching result handling (related to BLB1).
-- ML queues are exclusive and publishes use `mandatory=false`, so a message to a stage with no connected consumer is dropped with no error.
+- Stage publishes still use `PublishWithTopic` with `mandatory=false` and declare no queue, so a message to a stage whose queue does not exist is dropped with no error. Evaluation plugins go through `PublishToEvaluationPlugin`, which declares the queue as durable with `x-single-active-consumer`, binds it, and fails with `ErrNoPluginConsumer` when nobody is reading it. Those arguments must stay in step with the consumer in proteng-kubeflow or the broker answers 406.
 - `getNextStage` decides `ONGOING` versus `PENDING` from `RunType == "auto"`; manual jobs wait for the user between stages.
 - Deploying while jobs run can lose in-flight results.
 - New Go functions need a test in a `_test.go` file of the same package, in the same commit.

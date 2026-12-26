@@ -42,3 +42,11 @@ func TestWaitForConfirm(t *testing.T) {
 		assert.Less(tt, time.Since(start), time.Second)
 	})
 }
+
+// the names must match the queue and binding key in proteng-kubeflow
+func TestEvaluationPluginNames(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, "evaluation_mock_queue", EvaluationPluginQueue("mock"))
+	assert.Equal(t, "evaluation.mock", EvaluationRoutingKey("mock"))
+}

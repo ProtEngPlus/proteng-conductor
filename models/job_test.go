@@ -142,6 +142,22 @@ func TestValidateJob(t *testing.T) {
 	})
 }
 
+func TestLabResultIsEmpty(t *testing.T) {
+	t.Run("no rows", func(t *testing.T) {
+		assert.True(t, LabResult{}.IsEmpty())
+	})
+
+	t.Run("rows from an upload", func(t *testing.T) {
+		lr := LabResult{Total: 1, Sequences: []string{"AAA"}, Scores: []float32{1}}
+		assert.False(t, lr.IsEmpty())
+	})
+
+	t.Run("a wrong total is a mismatch, not an empty result", func(t *testing.T) {
+		lr := LabResult{Total: 0, Sequences: []string{"AAA"}, Scores: []float32{1}}
+		assert.False(t, lr.IsEmpty())
+	})
+}
+
 func TestValidateLabResultSources(t *testing.T) {
 	base := LabResult{Total: 2, Sequences: []string{"AAA", "CCC"}, Scores: []float32{1, 2}}
 

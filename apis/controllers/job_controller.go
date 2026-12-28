@@ -159,7 +159,12 @@ func (jc *JobController) CreateJob(c *gin.Context) {
 
 	job := requestBody.Job
 
-	if err := job.Validate(false); err != nil {
+	if job.LabResult.IsEmpty() {
+		apiutil.ApiResponseErrorBadRequest(c, fmt.Errorf("error: lab result is empty"), "error: lab input is required")
+		return
+	}
+
+	if err := job.Validate(true); err != nil {
 		apiutil.ApiResponseErrorBadRequest(c, err, "error: invalid job")
 		return
 	}

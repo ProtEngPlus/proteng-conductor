@@ -214,9 +214,42 @@ func TestJobControllerAssay(t *testing.T) {
 
 	t.Run("create rejects duplicate sequences before saving", func(tt *testing.T) {
 		_, router, m := setup(tt)
-		m.atr.EXPECT().FindById(typeId).Return(assayType, nil)
+		m.atr.EXPECT().FindById(typeId).Return(assayType, nil).AnyTimes()
 
 		assert.Equal(tt, http.StatusBadRequest, post(router, duplicateRows).Code)
+	})
+
+	postWithoutLibrary := func(router *gin.Engine, rows string) *httptest.ResponseRecorder {
+		body := `{"job":{"name":"J","user_id":"owner","stage_id":0,"input_protein":"MKV","run_type":"auto","options":{},"lab_result":` + rows + `}}`
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/jobs", strings.NewReader(body)))
+		return w
+	}
+
+	t.Run("create rejects an empty lab result", func(tt *testing.T) {
+		_, router, _ := setup(tt)
+
+		w := postWithoutLibrary(router, `{"total":0,"sequences":[],"scores":[]}`)
+		assert.Equal(tt, http.StatusBadRequest, w.Code)
+		assert.Contains(tt, w.Body.String(), "lab input is required")
+	})
+
+	t.Run("create rejects a total that does not match the rows", func(tt *testing.T) {
+		_, router, _ := setup(tt)
+
+		w := postWithoutLibrary(router, `{"total":3,"sequences":["AAA","CCC"],"scores":[1,2]}`)
+		assert.Equal(tt, http.StatusBadRequest, w.Code)
+		assert.Contains(tt, w.Body.String(), "data length mismatch")
+	})
+
+	t.Run("create still accepts a job with a full lab result", func(tt *testing.T) {
+		_, router, m := setup(tt)
+		m.jr.EXPECT().Create(gomock.Any()).DoAndReturn(func(job *models.Job) error {
+			assert.Equal(tt, 2, job.LabResult.Total)
+			return nil
+		})
+
+		assert.Equal(tt, http.StatusOK, postWithoutLibrary(router, `{"total":2,"sequences":["AAA","CCC"],"scores":[1,2]}`).Code)
 	})
 
 	t.Run("update keeps the library ids and stacked row sources", func(tt *testing.T) {

@@ -24,6 +24,10 @@ type LabResult struct {
 	Sources   []string  `bson:"sources,omitempty" json:"sources,omitempty"`
 }
 
+func (lr LabResult) IsEmpty() bool {
+	return lr.Total == 0 && len(lr.Sequences) == 0 && len(lr.Scores) == 0
+}
+
 func (lr LabResult) Validate() error {
 	if lr.Total != len(lr.Sequences) || lr.Total != len(lr.Scores) {
 		return fmt.Errorf("data length mismatch")

@@ -1,4 +1,3 @@
-// Package metrics declares the Prometheus metrics of conductor
 package metrics
 
 import (

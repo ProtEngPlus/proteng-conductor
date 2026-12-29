@@ -14,6 +14,7 @@ import (
 	"github.com/protengplus/proteng-conductor/database"
 	"github.com/protengplus/proteng-conductor/internal/conductor"
 	"github.com/protengplus/proteng-conductor/internal/logger"
+	"github.com/protengplus/proteng-conductor/internal/metrics"
 	"github.com/protengplus/proteng-conductor/storage"
 
 	rmqConsumer "github.com/protengplus/proteng-conductor/internal/rabbitmq/consumer"
@@ -83,6 +84,13 @@ func main() {
 		conductor.RunEvaluationSweeper(ctx)
 	}()
 
+	// refresh the state gauges on a timer so a scrape never waits on MongoDB
+	metricsDone := make(chan struct{})
+	go func() {
+		defer close(metricsDone)
+		metrics.RunStateCollector(ctx, 30*time.Second, jobRepository, evaluationRunRepository)
+	}()
+
 	// storage service
 	storageService := storage.NewStorageService()
 
@@ -97,6 +105,10 @@ func main() {
 	router.GET("/health", func(c *gin.Context) {
 		c.JSON(200, gin.H{"message": "ok", "environment": config.Config.Env})
 	})
+
+	// metrics, registered before the timing middleware so a scrape does not measure itself
+	router.GET("/metrics", metrics.Handler())
+	router.Use(metrics.Middleware())
 
 	// routes
 	routes.JobRoute(router, jobRepository, mutationRepository, mutationResultRepository, configurationRepository, queryResultRepository, experimentalResultRepository, assayTypeRepository, evaluationRunRepository, evaluationResultRepository, conductor)
@@ -141,6 +153,11 @@ func main() {
 	case <-sweeperDone:
 	case <-shutdownCtx.Done():
 		logger.Errorf("Evaluation sweeper did not stop before shutdown timeout")
+	}
+	select {
+	case <-metricsDone:
+	case <-shutdownCtx.Done():
+		logger.Errorf("Metrics collector did not stop before shutdown timeout")
 	}
 
 	if err := database.Client.Disconnect(shutdownCtx); err != nil {

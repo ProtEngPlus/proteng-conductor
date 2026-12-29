@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/protengplus/proteng-conductor/internal/logger"
+	"github.com/protengplus/proteng-conductor/internal/metrics"
 	rmqPublisher "github.com/protengplus/proteng-conductor/internal/rabbitmq/publisher"
 	"github.com/protengplus/proteng-conductor/models"
 	"github.com/protengplus/proteng-conductor/models/enum"
@@ -310,14 +311,17 @@ func (con *conductor) updateJobData(data Data) *models.Job {
 	if data.StageID == 0 {
 		con.updateQueryResultData(data)
 		job.RunTime["query"] = models.StageRunTime{StartTime: job.RunTime["query"].StartTime, EndTime: time.Now()}
+		metrics.ObserveStage("query", job.RunTime["query"])
 	}
 
 	if data.StageID == 1 {
 		job.RunTime["evotune"] = models.StageRunTime{StartTime: job.RunTime["evotune"].StartTime, EndTime: time.Now()}
+		metrics.ObserveStage("evotune", job.RunTime["evotune"])
 	}
 
 	if data.StageID == 2 {
 		job.RunTime["fittop"] = models.StageRunTime{StartTime: job.RunTime["fittop"].StartTime, EndTime: time.Now()}
+		metrics.ObserveStage("fittop", job.RunTime["fittop"])
 	}
 
 	if data.StageID == 3 {
@@ -526,6 +530,7 @@ func (con *conductor) updateMutationData(data Data) enum.JobState {
 	}
 
 	job.RunTime["mutation"] = models.StageRunTime{StartTime: job.RunTime["mutation"].StartTime, EndTime: time.Now()}
+	metrics.ObserveStage("mutation", job.RunTime["mutation"])
 	state, evaluate := afterMutation(job, mutation)
 	job.State = state
 	if job.State == enum.JobStateCompleted && mutation.RunId == 1 {

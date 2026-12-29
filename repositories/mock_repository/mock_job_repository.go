@@ -78,6 +78,21 @@ func (mr *MockJobRepositoryMockRecorder) CountByAssayType(assayTypeId interface{
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountByAssayType", reflect.TypeOf((*MockJobRepository)(nil).CountByAssayType), assayTypeId)
 }
 
+// CountByState mocks base method.
+func (m *MockJobRepository) CountByState() (map[string]int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountByState")
+	ret0, _ := ret[0].(map[string]int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountByState indicates an expected call of CountByState.
+func (mr *MockJobRepositoryMockRecorder) CountByState() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountByState", reflect.TypeOf((*MockJobRepository)(nil).CountByState))
+}
+
 // Create mocks base method.
 func (m *MockJobRepository) Create(job *models.Job) error {
 	m.ctrl.T.Helper()

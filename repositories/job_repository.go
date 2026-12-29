@@ -30,6 +30,7 @@ type JobRepository interface {
 	FinishLatestEvaluation(id string, runId primitive.ObjectID, state models.EvaluationState) error
 	ClearLatestEvaluation(id string) error
 	CountByAssayType(assayTypeId string) (int64, error)
+	CountByState() (map[string]int64, error)
 }
 
 type jobRepository struct {
@@ -356,4 +357,8 @@ func (jr *jobRepository) CountByAssayType(assayTypeId string) (int64, error) {
 	defer cancel()
 
 	return jr.collection.CountDocuments(ctx, bson.M{"assay_type_id": objectId})
+}
+
+func (jr *jobRepository) CountByState() (map[string]int64, error) {
+	return countByState(jr.collection)
 }

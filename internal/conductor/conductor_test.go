@@ -455,3 +455,60 @@ func TestShouldNotify(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckSelectedHits(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		meta         []string
+		options      map[string]interface{}
+		selectedHits int
+		wantError    bool
+	}{
+		{
+			name:         "enough hits for the folds and the validation set",
+			meta:         []string{"blast", "unirep", "ridgecv", "mutation"},
+			options:      map[string]interface{}{"unirep": map[string]interface{}{"n_splits": int32(2)}},
+			selectedHits: 3,
+		},
+		{
+			name:         "hits equal to n_splits leave a fold short",
+			meta:         []string{"blast", "unirep", "ridgecv", "mutation"},
+			options:      map[string]interface{}{"unirep": map[string]interface{}{"n_splits": int32(2)}},
+			selectedHits: 2,
+			wantError:    true,
+		},
+		{
+			name:         "n_splits stored as a float still counts",
+			meta:         []string{"blast", "unirep", "ridgecv", "mutation"},
+			options:      map[string]interface{}{"unirep": map[string]interface{}{"n_splits": float64(3)}},
+			selectedHits: 3,
+			wantError:    true,
+		},
+		{
+			name:         "a tool without n_splits is left alone",
+			meta:         []string{"blast", "esm", "ridgecv", "mutation"},
+			options:      map[string]interface{}{"esm": map[string]interface{}{"n_epochs_config": int32(2)}},
+			selectedHits: 1,
+		},
+		{
+			name:         "options of another tool are not read",
+			meta:         []string{"blast", "esm", "ridgecv", "mutation"},
+			options:      map[string]interface{}{"unirep": map[string]interface{}{"n_splits": int32(5)}},
+			selectedHits: 1,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(tt *testing.T) {
+			job := &models.Job{StageId: 1, Meta: tc.meta, Options: tc.options}
+			err := checkSelectedHits(job, tc.selectedHits)
+			if tc.wantError {
+				assert.Error(tt, err)
+				return
+			}
+			assert.NoError(tt, err)
+		})
+	}
+}

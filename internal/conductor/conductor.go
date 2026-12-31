@@ -172,6 +172,8 @@ func (con *conductor) RunMutation(mutation *models.Mutation) error {
 
 const validationSetHits = 1
 
+const minFolds = 2
+
 func optionInt(options map[string]interface{}, tool string, key string) (int, bool) {
 	toolOptions, ok := options[tool].(map[string]interface{})
 	if !ok {
@@ -203,6 +205,57 @@ func checkSelectedHits(job *models.Job, selectedHits int) error {
 		return nil
 	}
 	return fmt.Errorf("error: the protein representation stage needs at least %d selected hits because n_splits is %d and 1 hit is kept as the validation set, but %d are selected. Select more hits, widen the query filters, or lower n_splits", required, nSplits, selectedHits)
+}
+
+func optionInts(options map[string]interface{}, tool string, key string) ([]int, bool) {
+	toolOptions, ok := options[tool].(map[string]interface{})
+	if !ok {
+		return nil, false
+	}
+	values, ok := toolOptions[key].([]interface{})
+	if !ok {
+		return nil, false
+	}
+	numbers := make([]int, 0, len(values))
+	for _, value := range values {
+		switch number := value.(type) {
+		case int:
+			numbers = append(numbers, number)
+		case int32:
+			numbers = append(numbers, int(number))
+		case int64:
+			numbers = append(numbers, int(number))
+		case float64:
+			numbers = append(numbers, int(number))
+		default:
+			return nil, false
+		}
+	}
+	return numbers, true
+}
+
+// checkLabResultFolds keeps a lab result that RidgeCV cannot cross-validate out of the top model stage
+func checkLabResultFolds(job *models.Job) error {
+	if job.LabResult.Total < minFolds {
+		return fmt.Errorf("error: the top model stage needs at least %d lab sequences because RidgeCV cross-validates them, but %d were sent. Add more lab results before running the stage", minFolds, job.LabResult.Total)
+	}
+	if job.StageId >= len(job.Meta) {
+		return nil
+	}
+	batchSizes, ok := optionInts(job.Options, job.Meta[job.StageId], "train_batch_sizes")
+	if !ok || len(batchSizes) == 0 {
+		return nil
+	}
+	smallest := batchSizes[0]
+	for _, size := range batchSizes {
+		if size < smallest {
+			smallest = size
+		}
+	}
+	if smallest < minFolds {
+		return fmt.Errorf("error: the top model stage needs every training batch size to be at least %d because RidgeCV cross-validates each batch, but the smallest is %d. Raise the training batch sizes before running the stage", minFolds, smallest)
+	}
+	return nil
 }
 
 // OrchestrateJob sends a request to the next task
@@ -250,6 +303,14 @@ func (con *conductor) OrchestrateJob(job *models.Job) error {
 		job.RunTime["evotune"] = models.StageRunTime{StartTime: time.Now(), EndTime: time.Time{}}
 	}
 	if job.StageId == 2 {
+		if err := checkLabResultFolds(job); err != nil {
+			job.State = enum.JobStateFailed
+			if e := con.jobRepository.Update(job.Id.Hex(), job); e != nil {
+				return e
+			}
+			con.jobRepository.AddErrorLog(job.Id.Hex(), err.Error())
+			return err
+		}
 		reqBodyMap.LabResult = job.LabResult
 		job.RunTime["fittop"] = models.StageRunTime{StartTime: time.Now(), EndTime: time.Time{}}
 	}

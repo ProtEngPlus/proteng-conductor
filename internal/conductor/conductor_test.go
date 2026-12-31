@@ -512,3 +512,67 @@ func TestCheckSelectedHits(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckLabResultFolds(t *testing.T) {
+	t.Parallel()
+
+	meta := []string{"blast", "unirep", "ridgecv", "mutation"}
+
+	tests := []struct {
+		name      string
+		total     int
+		options   map[string]interface{}
+		wantError bool
+	}{
+		{
+			name:    "enough lab sequences and batch sizes",
+			total:   29,
+			options: map[string]interface{}{"ridgecv": map[string]interface{}{"train_batch_sizes": []interface{}{int32(24), int32(32)}}},
+		},
+		{
+			name:      "one lab sequence cannot be cross-validated",
+			total:     1,
+			options:   map[string]interface{}{"ridgecv": map[string]interface{}{"train_batch_sizes": []interface{}{int32(24)}}},
+			wantError: true,
+		},
+		{
+			name:      "an empty lab result cannot be cross-validated",
+			total:     0,
+			options:   map[string]interface{}{"ridgecv": map[string]interface{}{"train_batch_sizes": []interface{}{int32(24)}}},
+			wantError: true,
+		},
+		{
+			name:      "a training batch size of one leaves a single sample",
+			total:     29,
+			options:   map[string]interface{}{"ridgecv": map[string]interface{}{"train_batch_sizes": []interface{}{float64(1), float64(24)}}},
+			wantError: true,
+		},
+		{
+			name:    "a tool without train_batch_sizes is left alone",
+			total:   29,
+			options: map[string]interface{}{"ridgecv": map[string]interface{}{"alpha": float64(0.1)}},
+		},
+		{
+			name:    "options of another tool are not read",
+			total:   29,
+			options: map[string]interface{}{"unirep": map[string]interface{}{"train_batch_sizes": []interface{}{int32(1)}}},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(tt *testing.T) {
+			job := &models.Job{
+				StageId:   2,
+				Meta:      meta,
+				Options:   tc.options,
+				LabResult: models.LabResult{Total: tc.total},
+			}
+			err := checkLabResultFolds(job)
+			if tc.wantError {
+				assert.Error(tt, err)
+				return
+			}
+			assert.NoError(tt, err)
+		})
+	}
+}

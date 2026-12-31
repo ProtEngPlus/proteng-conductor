@@ -170,6 +170,41 @@ func (con *conductor) RunMutation(mutation *models.Mutation) error {
 	return nil
 }
 
+const validationSetHits = 1
+
+func optionInt(options map[string]interface{}, tool string, key string) (int, bool) {
+	toolOptions, ok := options[tool].(map[string]interface{})
+	if !ok {
+		return 0, false
+	}
+	switch value := toolOptions[key].(type) {
+	case int:
+		return value, true
+	case int32:
+		return int(value), true
+	case int64:
+		return int(value), true
+	case float64:
+		return int(value), true
+	}
+	return 0, false
+}
+
+func checkSelectedHits(job *models.Job, selectedHits int) error {
+	if job.StageId >= len(job.Meta) {
+		return nil
+	}
+	nSplits, ok := optionInt(job.Options, job.Meta[job.StageId], "n_splits")
+	if !ok || nSplits < 2 {
+		return nil
+	}
+	required := nSplits + validationSetHits
+	if selectedHits >= required {
+		return nil
+	}
+	return fmt.Errorf("error: the protein representation stage needs at least %d selected hits because n_splits is %d and 1 hit is kept as the validation set, but %d are selected. Select more hits, widen the query filters, or lower n_splits", required, nSplits, selectedHits)
+}
+
 // OrchestrateJob sends a request to the next task
 func (con *conductor) OrchestrateJob(job *models.Job) error {
 	// Get next task
@@ -201,6 +236,14 @@ func (con *conductor) OrchestrateJob(job *models.Job) error {
 	if job.StageId == 1 {
 		query_result, err := con.getCurrentQueryResult(job)
 		if err != nil {
+			return err
+		}
+		if err := checkSelectedHits(job, len(query_result.Result)); err != nil {
+			job.State = enum.JobStateFailed
+			if e := con.jobRepository.Update(job.Id.Hex(), job); e != nil {
+				return e
+			}
+			con.jobRepository.AddErrorLog(job.Id.Hex(), err.Error())
 			return err
 		}
 		reqBodyMap.QueryResult = query_result.Result

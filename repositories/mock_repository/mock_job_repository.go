@@ -6,6 +6,7 @@ package mock_repository
 
 import (
 	reflect "reflect"
+	time "time"
 
 	gomock "github.com/golang/mock/gomock"
 	models "github.com/protengplus/proteng-conductor/models"
@@ -149,6 +150,21 @@ func (m *MockJobRepository) FindRecent(userID string) (*models.RecentJob, error)
 func (mr *MockJobRepositoryMockRecorder) FindRecent(userID interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindRecent", reflect.TypeOf((*MockJobRepository)(nil).FindRecent), userID)
+}
+
+// FindStaleOngoing mocks base method.
+func (m *MockJobRepository) FindStaleOngoing(updatedBefore time.Time) ([]*models.Job, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "FindStaleOngoing", updatedBefore)
+	ret0, _ := ret[0].([]*models.Job)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// FindStaleOngoing indicates an expected call of FindStaleOngoing.
+func (mr *MockJobRepositoryMockRecorder) FindStaleOngoing(updatedBefore interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindStaleOngoing", reflect.TypeOf((*MockJobRepository)(nil).FindStaleOngoing), updatedBefore)
 }
 
 // FinishLatestEvaluation mocks base method.

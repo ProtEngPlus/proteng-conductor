@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"testing"
+	"time"
 
 	"github.com/protengplus/proteng-conductor/models"
 	"github.com/stretchr/testify/require"
@@ -77,5 +78,48 @@ func TestJobLatestEvaluation(t *testing.T) {
 		require.Error(mt, r.FinishLatestEvaluation(jobID.Hex(), primitive.NilObjectID, models.EvaluationCompleted))
 		require.Error(mt, r.FinishLatestEvaluation("bad", runID, models.EvaluationCompleted))
 		require.Nil(mt, mt.GetStartedEvent())
+	})
+}
+
+func TestJobFindStaleOngoing(t *testing.T) {
+	mt := mtest.New(t, mtest.NewOptions().ClientType(mtest.Mock))
+	defer mt.Close()
+	mt.Run("filters ongoing jobs by their last write", func(mt *mtest.T) {
+		r := &jobRepository{collection: mt.Coll}
+		cutoff := time.Date(2027, 1, 1, 8, 0, 0, 0, time.FixedZone("ict", 7*60*60))
+		stale := primitive.NewObjectID()
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, "proteng.jobs", mtest.FirstBatch, bson.D{
+			{Key: "_id", Value: stale},
+			{Key: "name", Value: "stuck job"},
+			{Key: "state", Value: "ONGOING"},
+			{Key: "stage_id", Value: 1},
+		}))
+
+		jobs, err := r.FindStaleOngoing(cutoff)
+
+		require.NoError(mt, err)
+		require.Len(mt, jobs, 1)
+		require.Equal(mt, stale, jobs[0].Id)
+		filter := mt.GetStartedEvent().Command.Lookup("filter").Document()
+		require.Equal(mt, "ONGOING", filter.Lookup("state").StringValue())
+		require.Equal(mt, cutoff.UTC(), filter.Lookup("updated_at").Document().Lookup("$lt").Time().UTC())
+	})
+	mt.Run("no stale job is not an error", func(mt *mtest.T) {
+		r := &jobRepository{collection: mt.Coll}
+		mt.AddMockResponses(mtest.CreateCursorResponse(0, "proteng.jobs", mtest.FirstBatch))
+
+		jobs, err := r.FindStaleOngoing(time.Now())
+
+		require.NoError(mt, err)
+		require.Empty(mt, jobs)
+	})
+	mt.Run("a failed read is reported", func(mt *mtest.T) {
+		r := &jobRepository{collection: mt.Coll}
+		mt.AddMockResponses(mtest.CreateCommandErrorResponse(mtest.CommandError{Code: 11600, Message: "interrupted at shutdown"}))
+
+		jobs, err := r.FindStaleOngoing(time.Now())
+
+		require.Error(mt, err)
+		require.Nil(mt, jobs)
 	})
 }

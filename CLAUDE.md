@@ -15,6 +15,7 @@ Pipeline orchestrator of ProtEngPlus (Go, Gin, MongoDB, RabbitMQ). It stores job
 
 - `internal/conductor/conductor.go`: `RunJob`, `RunMutation`, `Orchestrate`, `OrchestrateJob`, `updateJobData`, `getNextStage`, `sendJobToPipelineComponent`, `sendJobStatusNotificationEmail`. Messages are defined in `internal/conductor/model.go`.
 - Stage ids 0 to 3 are `query`, `evotune`, `fittop`, `mutation`; the routing key is `<stage>.<tool>`, for example `query.mmseqs2`.
+- Two sweepers run on their own ticker every minute: `internal/conductor/evaluation_timeout.go` fails an evaluation run whose plugin never answered, and `internal/conductor/stage_timeout.go` fails a job whose current stage ran past its limit, which `STAGE_TIMEOUTS` overrides.
 - `internal/rabbitmq/consumer` (reconnect, graceful shutdown) and `internal/rabbitmq/publisher` (`PublishWithTopic`, `PublishDefaultExchange`).
 - `apis/`, `models/`, `repositories/` (mocks in `repositories/mock_repository`), `storage/` for GCS.
 

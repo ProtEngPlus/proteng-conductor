@@ -25,6 +25,7 @@ type JobRepository interface {
 	Update(id string, job *models.Job) error
 	Delete(id string) error
 	GetAll(query map[string]interface{}) ([]*models.Job, error)
+	FindStaleOngoing(updatedBefore time.Time) ([]*models.Job, error)
 	AddErrorLog(id string, log string) error
 	SetLatestEvaluation(id string, runId primitive.ObjectID, state models.EvaluationState) error
 	FinishLatestEvaluation(id string, runId primitive.ObjectID, state models.EvaluationState) error
@@ -45,6 +46,14 @@ func NewJobRepository() JobRepository {
 		Keys: bson.M{
 			"name": "text",
 		},
+	})
+
+	collection.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{
+			{Key: "state", Value: 1},
+			{Key: "updated_at", Value: 1},
+		},
+		Options: options.Index().SetName("job_state_updated_at"),
 	})
 	return &jobRepository{collection: collection}
 }
@@ -195,6 +204,29 @@ func (jr *jobRepository) Create(job *models.Job) error {
 	}
 
 	return nil
+}
+
+// FindStaleOngoing returns the ongoing jobs that nothing has written
+func (jr *jobRepository) FindStaleOngoing(updatedBefore time.Time) ([]*models.Job, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), database.QueryTimeout)
+	defer cancel()
+
+	cursor, err := jr.collection.Find(ctx, bson.M{
+		"state":      string(enum.JobStateOnGoing),
+		"updated_at": bson.M{"$lt": updatedBefore.UTC()},
+	})
+	if err != nil {
+		logger.Errorf("JobRepository: FindStaleOngoing: %s", err.Error())
+		return nil, err
+	}
+	defer cursor.Close(ctx)
+
+	var jobs []*models.Job
+	if err := cursor.All(ctx, &jobs); err != nil {
+		logger.Errorf("JobRepository: FindStaleOngoing: %s", err.Error())
+		return nil, err
+	}
+	return jobs, nil
 }
 
 func (jr *jobRepository) Update(id string, job *models.Job) error {

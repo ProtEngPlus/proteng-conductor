@@ -25,6 +25,7 @@ type conductor struct {
 	evaluationRunRepository    repositories.EvaluationRunRepository
 	evaluationResultRepository repositories.EvaluationResultRepository
 	evaluationTimeout          time.Duration
+	stageTimeouts              map[string]time.Duration
 }
 
 type Conductor interface {
@@ -46,6 +47,7 @@ func NewConductor(
 ) *conductor {
 	con := &conductor{
 		evaluationTimeout:        defaultEvaluationTimeout,
+		stageTimeouts:            parseStageTimeouts(""),
 		jobRepository:            jobRepository,
 		mutationRepository:       mutationRepository,
 		queryResultRepository:    queryResultRepository,

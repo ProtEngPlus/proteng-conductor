@@ -163,6 +163,43 @@ func TestConductor_updateJobData_stageMismatch(t *testing.T) {
 	})
 }
 
+func TestConductor_updateJobData_jobNotOngoing(t *testing.T) {
+	t.Parallel()
+
+	for _, state := range []enum.JobState{enum.JobStateFailed, enum.JobStateCompleted, enum.JobStatePending} {
+		t.Run("result for a "+string(state)+" job is ignored", func(tt *testing.T) {
+			conductor, deps, finish := newTestConductor(tt)
+			defer finish()
+
+			job := &models.Job{
+				Id:               primitive.NewObjectID(),
+				Name:             "test job",
+				UserId:           "user-1",
+				State:            state,
+				StageId:          1,
+				Meta:             []string{"blast", "unirep", "ridgecv", "mutation"},
+				IsNotificationOn: true,
+			}
+			deps.jobRepository.EXPECT().FindById(job.Id.Hex()).Return(job, nil)
+			var logged string
+			deps.jobRepository.EXPECT().AddErrorLog(job.Id.Hex(), gomock.Any()).
+				DoAndReturn(func(_ string, log string) error {
+					logged = log
+					return nil
+				})
+			// no Update and no publish: gomock fails the test on unexpected calls
+
+			got := conductor.updateJobData(Data{JobID: job.Id.Hex(), StageID: 1, Status: "COMPLETED"})
+
+			assert.Nil(tt, got)
+			assert.Equal(tt, state, job.State)
+			assert.Equal(tt, 1, job.StageId)
+			assert.Contains(tt, logged, "warn: ignored result for stage 1")
+			assert.Contains(tt, logged, string(state))
+		})
+	}
+}
+
 func TestConductor_updateMutationData_redelivery(t *testing.T) {
 	t.Parallel()
 

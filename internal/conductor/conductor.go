@@ -394,6 +394,13 @@ func (con *conductor) updateJobData(data Data) *models.Job {
 		return nil
 	}
 
+	// a result that arrives after the job stopped must not move it on
+	if job.State != enum.JobStateOnGoing {
+		logger.Warnf("Conductor: updateJobData: JobID %s: ignoring result for stage %d, the job is already %s", data.JobID, data.StageID, job.State)
+		con.jobRepository.AddErrorLog(data.JobID, fmt.Sprintf("warn: ignored result for stage %d, the job is already %s", data.StageID, job.State))
+		return nil
+	}
+
 	switch checkStage(job.StageId, data.StageID) {
 	case stageStale:
 		logger.Warnf("Conductor: updateJobData: JobID %s: ignoring stale message for stage %d, job is at stage %d", data.JobID, data.StageID, job.StageId)

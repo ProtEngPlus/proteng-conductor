@@ -23,6 +23,7 @@ type config struct {
 	MongoDb  string `envconfig:"MONGO_DB"`
 
 	EvaluationTimeout time.Duration `envconfig:"EVALUATION_TIMEOUT"`
+	StageTimeouts     string        `envconfig:"STAGE_TIMEOUTS"`
 
 	ProjectID    string `envconfig:"PROJECT_ID"`
 	PrivateKeyID string `envconfig:"PRIVATE_KEY_ID"`

@@ -64,7 +64,8 @@ func main() {
 	rabbitPublisher := rmqPublisher.NewPublisher()
 	conductor := conductor.NewConductor(jobRepository, mutationRepository, queryResultRepository, mutationResultRepository, rabbitPublisher,
 		conductor.WithEvaluationRepositories(evaluationRunRepository, evaluationResultRepository),
-		conductor.WithEvaluationTimeout(config.Config.EvaluationTimeout))
+		conductor.WithEvaluationTimeout(config.Config.EvaluationTimeout),
+		conductor.WithStageTimeouts(config.Config.StageTimeouts))
 	rabbitConsumer := rmqConsumer.NewConsumer(conductor)
 
 	amqpURL := config.Config.RabbitMqUrl
@@ -82,6 +83,13 @@ func main() {
 	go func() {
 		defer close(sweeperDone)
 		conductor.RunEvaluationSweeper(ctx)
+	}()
+
+	// fail jobs whose stage got no result, so they do not stay ongoing
+	stageSweeperDone := make(chan struct{})
+	go func() {
+		defer close(stageSweeperDone)
+		conductor.RunStageSweeper(ctx)
 	}()
 
 	// refresh the state gauges on a timer so a scrape never waits on MongoDB
@@ -153,6 +161,11 @@ func main() {
 	case <-sweeperDone:
 	case <-shutdownCtx.Done():
 		logger.Errorf("Evaluation sweeper did not stop before shutdown timeout")
+	}
+	select {
+	case <-stageSweeperDone:
+	case <-shutdownCtx.Done():
+		logger.Errorf("Stage sweeper did not stop before shutdown timeout")
 	}
 	select {
 	case <-metricsDone:

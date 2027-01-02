@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/protengplus/proteng-conductor/internal/logger"
+	"github.com/protengplus/proteng-conductor/internal/metrics"
 	rmqPublisher "github.com/protengplus/proteng-conductor/internal/rabbitmq/publisher"
 	"github.com/protengplus/proteng-conductor/models"
 	"github.com/protengplus/proteng-conductor/models/enum"
@@ -23,6 +24,8 @@ type conductor struct {
 	publisher                  rmqPublisher.Publisher
 	evaluationRunRepository    repositories.EvaluationRunRepository
 	evaluationResultRepository repositories.EvaluationResultRepository
+	evaluationTimeout          time.Duration
+	stageTimeouts              map[string]time.Duration
 }
 
 type Conductor interface {
@@ -43,6 +46,8 @@ func NewConductor(
 	options ...Option,
 ) *conductor {
 	con := &conductor{
+		evaluationTimeout:        defaultEvaluationTimeout,
+		stageTimeouts:            parseStageTimeouts(""),
 		jobRepository:            jobRepository,
 		mutationRepository:       mutationRepository,
 		queryResultRepository:    queryResultRepository,
@@ -167,6 +172,94 @@ func (con *conductor) RunMutation(mutation *models.Mutation) error {
 	return nil
 }
 
+const validationSetHits = 1
+
+const minFolds = 2
+
+func optionInt(options map[string]interface{}, tool string, key string) (int, bool) {
+	toolOptions, ok := options[tool].(map[string]interface{})
+	if !ok {
+		return 0, false
+	}
+	switch value := toolOptions[key].(type) {
+	case int:
+		return value, true
+	case int32:
+		return int(value), true
+	case int64:
+		return int(value), true
+	case float64:
+		return int(value), true
+	}
+	return 0, false
+}
+
+func checkSelectedHits(job *models.Job, selectedHits int) error {
+	if job.StageId >= len(job.Meta) {
+		return nil
+	}
+	nSplits, ok := optionInt(job.Options, job.Meta[job.StageId], "n_splits")
+	if !ok || nSplits < 2 {
+		return nil
+	}
+	required := nSplits + validationSetHits
+	if selectedHits >= required {
+		return nil
+	}
+	return fmt.Errorf("error: the protein representation stage needs at least %d selected hits because n_splits is %d and 1 hit is kept as the validation set, but %d are selected. Select more hits, widen the query filters, or lower n_splits", required, nSplits, selectedHits)
+}
+
+func optionInts(options map[string]interface{}, tool string, key string) ([]int, bool) {
+	toolOptions, ok := options[tool].(map[string]interface{})
+	if !ok {
+		return nil, false
+	}
+	values, ok := toolOptions[key].([]interface{})
+	if !ok {
+		return nil, false
+	}
+	numbers := make([]int, 0, len(values))
+	for _, value := range values {
+		switch number := value.(type) {
+		case int:
+			numbers = append(numbers, number)
+		case int32:
+			numbers = append(numbers, int(number))
+		case int64:
+			numbers = append(numbers, int(number))
+		case float64:
+			numbers = append(numbers, int(number))
+		default:
+			return nil, false
+		}
+	}
+	return numbers, true
+}
+
+// checkLabResultFolds keeps a lab result that RidgeCV cannot cross-validate out of the top model stage
+func checkLabResultFolds(job *models.Job) error {
+	if job.LabResult.Total < minFolds {
+		return fmt.Errorf("error: the top model stage needs at least %d lab sequences because RidgeCV cross-validates them, but %d were sent. Add more lab results before running the stage", minFolds, job.LabResult.Total)
+	}
+	if job.StageId >= len(job.Meta) {
+		return nil
+	}
+	batchSizes, ok := optionInts(job.Options, job.Meta[job.StageId], "train_batch_sizes")
+	if !ok || len(batchSizes) == 0 {
+		return nil
+	}
+	smallest := batchSizes[0]
+	for _, size := range batchSizes {
+		if size < smallest {
+			smallest = size
+		}
+	}
+	if smallest < minFolds {
+		return fmt.Errorf("error: the top model stage needs every training batch size to be at least %d because RidgeCV cross-validates each batch, but the smallest is %d. Raise the training batch sizes before running the stage", minFolds, smallest)
+	}
+	return nil
+}
+
 // OrchestrateJob sends a request to the next task
 func (con *conductor) OrchestrateJob(job *models.Job) error {
 	// Get next task
@@ -200,10 +293,26 @@ func (con *conductor) OrchestrateJob(job *models.Job) error {
 		if err != nil {
 			return err
 		}
+		if err := checkSelectedHits(job, len(query_result.Result)); err != nil {
+			job.State = enum.JobStateFailed
+			if e := con.jobRepository.Update(job.Id.Hex(), job); e != nil {
+				return e
+			}
+			con.jobRepository.AddErrorLog(job.Id.Hex(), err.Error())
+			return err
+		}
 		reqBodyMap.QueryResult = query_result.Result
 		job.RunTime["evotune"] = models.StageRunTime{StartTime: time.Now(), EndTime: time.Time{}}
 	}
 	if job.StageId == 2 {
+		if err := checkLabResultFolds(job); err != nil {
+			job.State = enum.JobStateFailed
+			if e := con.jobRepository.Update(job.Id.Hex(), job); e != nil {
+				return e
+			}
+			con.jobRepository.AddErrorLog(job.Id.Hex(), err.Error())
+			return err
+		}
 		reqBodyMap.LabResult = job.LabResult
 		job.RunTime["fittop"] = models.StageRunTime{StartTime: time.Now(), EndTime: time.Time{}}
 	}
@@ -287,6 +396,13 @@ func (con *conductor) updateJobData(data Data) *models.Job {
 		return nil
 	}
 
+	// a result that arrives after the job stopped must not move it on
+	if job.State != enum.JobStateOnGoing {
+		logger.Warnf("Conductor: updateJobData: JobID %s: ignoring result for stage %d, the job is already %s", data.JobID, data.StageID, job.State)
+		con.jobRepository.AddErrorLog(data.JobID, fmt.Sprintf("warn: ignored result for stage %d, the job is already %s", data.StageID, job.State))
+		return nil
+	}
+
 	switch checkStage(job.StageId, data.StageID) {
 	case stageStale:
 		logger.Warnf("Conductor: updateJobData: JobID %s: ignoring stale message for stage %d, job is at stage %d", data.JobID, data.StageID, job.StageId)
@@ -308,14 +424,17 @@ func (con *conductor) updateJobData(data Data) *models.Job {
 	if data.StageID == 0 {
 		con.updateQueryResultData(data)
 		job.RunTime["query"] = models.StageRunTime{StartTime: job.RunTime["query"].StartTime, EndTime: time.Now()}
+		metrics.ObserveStage("query", job.RunTime["query"])
 	}
 
 	if data.StageID == 1 {
 		job.RunTime["evotune"] = models.StageRunTime{StartTime: job.RunTime["evotune"].StartTime, EndTime: time.Now()}
+		metrics.ObserveStage("evotune", job.RunTime["evotune"])
 	}
 
 	if data.StageID == 2 {
 		job.RunTime["fittop"] = models.StageRunTime{StartTime: job.RunTime["fittop"].StartTime, EndTime: time.Now()}
+		metrics.ObserveStage("fittop", job.RunTime["fittop"])
 	}
 
 	if data.StageID == 3 {
@@ -524,6 +643,7 @@ func (con *conductor) updateMutationData(data Data) enum.JobState {
 	}
 
 	job.RunTime["mutation"] = models.StageRunTime{StartTime: job.RunTime["mutation"].StartTime, EndTime: time.Now()}
+	metrics.ObserveStage("mutation", job.RunTime["mutation"])
 	state, evaluate := afterMutation(job, mutation)
 	job.State = state
 	if job.State == enum.JobStateCompleted && mutation.RunId == 1 {

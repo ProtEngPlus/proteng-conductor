@@ -6,7 +6,7 @@ Pipeline orchestrator of ProtEngPlus (Go, Gin, MongoDB, RabbitMQ). It stores job
 
 ## Commands
 
-- `make check` before finishing any change: gofmt check, `go vet`, `go test`. CI currently runs only gofmt and vet; tests join CI with PR #124, so run them locally.
+- `make check` before finishing any change: gofmt check, `go vet`, `go test`. CI runs the same three in `test-build-dev.yaml`: job `Format & Vet` and job `Unit Test`, which runs `go test -race -coverprofile` and prints a coverage summary.
 - `make fmt`, `make run` (needs RabbitMQ and MongoDB from `make -C ../manual-guides-2023 infra-up`), `make test-race`, `make build`.
 - `make mocks` after changing an interface that has `//go:generate mockgen`. Use `github.com/golang/mock/mockgen@v1.6.0` to match `go.mod`; `go.uber.org/mock` generates different imports.
 - On Windows a CRLF working tree makes `gofmt -l` list every file; that is a checkout problem, not a code problem.
@@ -15,13 +15,13 @@ Pipeline orchestrator of ProtEngPlus (Go, Gin, MongoDB, RabbitMQ). It stores job
 
 - `internal/conductor/conductor.go`: `RunJob`, `RunMutation`, `Orchestrate`, `OrchestrateJob`, `updateJobData`, `getNextStage`, `sendJobToPipelineComponent`, `sendJobStatusNotificationEmail`. Messages are defined in `internal/conductor/model.go`.
 - Stage ids 0 to 3 are `query`, `evotune`, `fittop`, `mutation`; the routing key is `<stage>.<tool>`, for example `query.mmseqs2`.
+- Two sweepers run on their own ticker every minute: `internal/conductor/evaluation_timeout.go` fails an evaluation run whose plugin never answered, and `internal/conductor/stage_timeout.go` fails a job whose current stage ran past its limit, which `STAGE_TIMEOUTS` overrides.
 - `internal/rabbitmq/consumer` (reconnect, graceful shutdown) and `internal/rabbitmq/publisher` (`PublishWithTopic`, `PublishDefaultExchange`).
 - `apis/`, `models/`, `repositories/` (mocks in `repositories/mock_repository`), `storage/` for GCS.
 
 ## Things that break
 
-- `updateJobData` applies a result when the stage matches, without checking that the job is still `ONGOING`; `Orchestrate` checks the state only after the update. A late result can move a job that was set to `FAILED`. Keep this in mind when touching result handling (related to BLB1).
-- ML queues are exclusive and publishes use `mandatory=false`, so a message to a stage with no connected consumer is dropped with no error.
+- Stage publishes and evaluation publishes both go through `publishToDeclaredQueue`, which declares the consumer's queue as durable with `x-single-active-consumer`, binds it, and publishes with `mandatory=true` while reading `NotifyReturn`. Those arguments must stay in step with the consumer in proteng-kubeflow or the broker answers 406. A stage whose queue has no consumer fails with `ErrNoStageConsumer` and an evaluation plugin with `ErrNoPluginConsumer`, instead of the job hanging. The queue names are not derived from the routing key, so `stageQueues` lists them; a routing key missing from that map fails with `ErrUnknownStageQueue`, which is what a tool name no ML service listens for now gives.
 - `getNextStage` decides `ONGOING` versus `PENDING` from `RunType == "auto"`; manual jobs wait for the user between stages.
 - Deploying while jobs run can lose in-flight results.
 - New Go functions need a test in a `_test.go` file of the same package, in the same commit.

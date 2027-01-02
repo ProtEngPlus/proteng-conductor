@@ -22,6 +22,7 @@ type EvaluationRunRepository interface {
 	Finish(id primitive.ObjectID, state models.EvaluationState, message string) error
 	FindStale(pluginStartedBefore time.Time) ([]*models.EvaluationRun, error)
 	Advance(id primitive.ObjectID, fromIndex int, pluginError string) error
+	CountByState() (map[string]int64, error)
 }
 
 // ErrEvaluationRunChanged means a guarded update found the run already finished
@@ -170,4 +171,8 @@ func (r *evaluationRunRepository) FindStale(pluginStartedBefore time.Time) ([]*m
 		return nil, err
 	}
 	return runs, nil
+}
+
+func (r *evaluationRunRepository) CountByState() (map[string]int64, error) {
+	return countByState(r.collection)
 }

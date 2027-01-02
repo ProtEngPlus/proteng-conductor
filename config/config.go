@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"time"
 
 	"github.com/protengplus/proteng-conductor/internal/logger"
 
@@ -20,6 +21,9 @@ type config struct {
 
 	MongoUri string `envconfig:"MONGO_URI"`
 	MongoDb  string `envconfig:"MONGO_DB"`
+
+	EvaluationTimeout time.Duration `envconfig:"EVALUATION_TIMEOUT"`
+	StageTimeouts     string        `envconfig:"STAGE_TIMEOUTS"`
 
 	ProjectID    string `envconfig:"PROJECT_ID"`
 	PrivateKeyID string `envconfig:"PRIVATE_KEY_ID"`

@@ -175,7 +175,7 @@ func runSmoke(mongoURI, amqpURL string) error {
 	if err != nil {
 		return err
 	}
-	if err := pub.PublishWithTopic(ctx, "evaluation.mock", body); err != nil {
+	if err := pub.PublishToEvaluationPlugin(ctx, "mock", body); err != nil {
 		return err
 	}
 	fmt.Printf("Waiting for worker: job=%s evaluation_run=%s\n", job.Id.Hex(), run.Id.Hex())

@@ -163,6 +163,43 @@ func TestConductor_updateJobData_stageMismatch(t *testing.T) {
 	})
 }
 
+func TestConductor_updateJobData_jobNotOngoing(t *testing.T) {
+	t.Parallel()
+
+	for _, state := range []enum.JobState{enum.JobStateFailed, enum.JobStateCompleted, enum.JobStatePending} {
+		t.Run("result for a "+string(state)+" job is ignored", func(tt *testing.T) {
+			conductor, deps, finish := newTestConductor(tt)
+			defer finish()
+
+			job := &models.Job{
+				Id:               primitive.NewObjectID(),
+				Name:             "test job",
+				UserId:           "user-1",
+				State:            state,
+				StageId:          1,
+				Meta:             []string{"blast", "unirep", "ridgecv", "mutation"},
+				IsNotificationOn: true,
+			}
+			deps.jobRepository.EXPECT().FindById(job.Id.Hex()).Return(job, nil)
+			var logged string
+			deps.jobRepository.EXPECT().AddErrorLog(job.Id.Hex(), gomock.Any()).
+				DoAndReturn(func(_ string, log string) error {
+					logged = log
+					return nil
+				})
+			// no Update and no publish: gomock fails the test on unexpected calls
+
+			got := conductor.updateJobData(Data{JobID: job.Id.Hex(), StageID: 1, Status: "COMPLETED"})
+
+			assert.Nil(tt, got)
+			assert.Equal(tt, state, job.State)
+			assert.Equal(tt, 1, job.StageId)
+			assert.Contains(tt, logged, "warn: ignored result for stage 1")
+			assert.Contains(tt, logged, string(state))
+		})
+	}
+}
+
 func TestConductor_updateMutationData_redelivery(t *testing.T) {
 	t.Parallel()
 
@@ -452,6 +489,127 @@ func TestShouldNotify(t *testing.T) {
 		t.Run(tc.name, func(tt *testing.T) {
 			job := &models.Job{IsNotificationOn: tc.on, RunType: tc.runType}
 			assert.Equal(tt, tc.want, shouldNotify(job, tc.state))
+		})
+	}
+}
+
+func TestCheckSelectedHits(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		meta         []string
+		options      map[string]interface{}
+		selectedHits int
+		wantError    bool
+	}{
+		{
+			name:         "enough hits for the folds and the validation set",
+			meta:         []string{"blast", "unirep", "ridgecv", "mutation"},
+			options:      map[string]interface{}{"unirep": map[string]interface{}{"n_splits": int32(2)}},
+			selectedHits: 3,
+		},
+		{
+			name:         "hits equal to n_splits leave a fold short",
+			meta:         []string{"blast", "unirep", "ridgecv", "mutation"},
+			options:      map[string]interface{}{"unirep": map[string]interface{}{"n_splits": int32(2)}},
+			selectedHits: 2,
+			wantError:    true,
+		},
+		{
+			name:         "n_splits stored as a float still counts",
+			meta:         []string{"blast", "unirep", "ridgecv", "mutation"},
+			options:      map[string]interface{}{"unirep": map[string]interface{}{"n_splits": float64(3)}},
+			selectedHits: 3,
+			wantError:    true,
+		},
+		{
+			name:         "a tool without n_splits is left alone",
+			meta:         []string{"blast", "esm", "ridgecv", "mutation"},
+			options:      map[string]interface{}{"esm": map[string]interface{}{"n_epochs_config": int32(2)}},
+			selectedHits: 1,
+		},
+		{
+			name:         "options of another tool are not read",
+			meta:         []string{"blast", "esm", "ridgecv", "mutation"},
+			options:      map[string]interface{}{"unirep": map[string]interface{}{"n_splits": int32(5)}},
+			selectedHits: 1,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(tt *testing.T) {
+			job := &models.Job{StageId: 1, Meta: tc.meta, Options: tc.options}
+			err := checkSelectedHits(job, tc.selectedHits)
+			if tc.wantError {
+				assert.Error(tt, err)
+				return
+			}
+			assert.NoError(tt, err)
+		})
+	}
+}
+
+func TestCheckLabResultFolds(t *testing.T) {
+	t.Parallel()
+
+	meta := []string{"blast", "unirep", "ridgecv", "mutation"}
+
+	tests := []struct {
+		name      string
+		total     int
+		options   map[string]interface{}
+		wantError bool
+	}{
+		{
+			name:    "enough lab sequences and batch sizes",
+			total:   29,
+			options: map[string]interface{}{"ridgecv": map[string]interface{}{"train_batch_sizes": []interface{}{int32(24), int32(32)}}},
+		},
+		{
+			name:      "one lab sequence cannot be cross-validated",
+			total:     1,
+			options:   map[string]interface{}{"ridgecv": map[string]interface{}{"train_batch_sizes": []interface{}{int32(24)}}},
+			wantError: true,
+		},
+		{
+			name:      "an empty lab result cannot be cross-validated",
+			total:     0,
+			options:   map[string]interface{}{"ridgecv": map[string]interface{}{"train_batch_sizes": []interface{}{int32(24)}}},
+			wantError: true,
+		},
+		{
+			name:      "a training batch size of one leaves a single sample",
+			total:     29,
+			options:   map[string]interface{}{"ridgecv": map[string]interface{}{"train_batch_sizes": []interface{}{float64(1), float64(24)}}},
+			wantError: true,
+		},
+		{
+			name:    "a tool without train_batch_sizes is left alone",
+			total:   29,
+			options: map[string]interface{}{"ridgecv": map[string]interface{}{"alpha": float64(0.1)}},
+		},
+		{
+			name:    "options of another tool are not read",
+			total:   29,
+			options: map[string]interface{}{"unirep": map[string]interface{}{"train_batch_sizes": []interface{}{int32(1)}}},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(tt *testing.T) {
+			job := &models.Job{
+				StageId:   2,
+				Meta:      meta,
+				Options:   tc.options,
+				LabResult: models.LabResult{Total: tc.total},
+			}
+			err := checkLabResultFolds(job)
+			if tc.wantError {
+				assert.Error(tt, err)
+				return
+			}
+			assert.NoError(tt, err)
 		})
 	}
 }

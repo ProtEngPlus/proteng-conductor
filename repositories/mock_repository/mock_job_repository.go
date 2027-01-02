@@ -6,6 +6,7 @@ package mock_repository
 
 import (
 	reflect "reflect"
+	time "time"
 
 	gomock "github.com/golang/mock/gomock"
 	models "github.com/protengplus/proteng-conductor/models"
@@ -78,6 +79,21 @@ func (mr *MockJobRepositoryMockRecorder) CountByAssayType(assayTypeId interface{
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountByAssayType", reflect.TypeOf((*MockJobRepository)(nil).CountByAssayType), assayTypeId)
 }
 
+// CountByState mocks base method.
+func (m *MockJobRepository) CountByState() (map[string]int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountByState")
+	ret0, _ := ret[0].(map[string]int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountByState indicates an expected call of CountByState.
+func (mr *MockJobRepositoryMockRecorder) CountByState() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountByState", reflect.TypeOf((*MockJobRepository)(nil).CountByState))
+}
+
 // Create mocks base method.
 func (m *MockJobRepository) Create(job *models.Job) error {
 	m.ctrl.T.Helper()
@@ -134,6 +150,21 @@ func (m *MockJobRepository) FindRecent(userID string) (*models.RecentJob, error)
 func (mr *MockJobRepositoryMockRecorder) FindRecent(userID interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindRecent", reflect.TypeOf((*MockJobRepository)(nil).FindRecent), userID)
+}
+
+// FindStaleOngoing mocks base method.
+func (m *MockJobRepository) FindStaleOngoing(updatedBefore time.Time) ([]*models.Job, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "FindStaleOngoing", updatedBefore)
+	ret0, _ := ret[0].([]*models.Job)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// FindStaleOngoing indicates an expected call of FindStaleOngoing.
+func (mr *MockJobRepositoryMockRecorder) FindStaleOngoing(updatedBefore interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindStaleOngoing", reflect.TypeOf((*MockJobRepository)(nil).FindStaleOngoing), updatedBefore)
 }
 
 // FinishLatestEvaluation mocks base method.

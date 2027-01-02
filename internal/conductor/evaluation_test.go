@@ -50,6 +50,12 @@ func (r *memoryEvaluationRuns) DeleteByJobId(string) error {
 	r.run = nil
 	return nil
 }
+func (r *memoryEvaluationRuns) CountByState() (map[string]int64, error) {
+	if r.run == nil {
+		return map[string]int64{}, nil
+	}
+	return map[string]int64{string(r.run.State): 1}, nil
+}
 func (r *memoryEvaluationRuns) FindStale(pluginStartedBefore time.Time) ([]*models.EvaluationRun, error) {
 	if r.staleErr != nil {
 		return nil, r.staleErr

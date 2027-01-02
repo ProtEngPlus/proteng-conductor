@@ -141,7 +141,7 @@ func TestCreateJob_RejectsNonStandardAminoAcids(t *testing.T) {
 		body   map[string]interface{}
 		reason string
 	}{
-		"input protein": {jobBody("MSIUQ"), "input protein"},
+		"input protein": {jobBody("MSIUQ", "MSIQ"), "input protein"},
 		"lab result":    {jobBody(testProtein, "MSIQ", "MSUQ"), "lab result sequence 2"},
 	}
 

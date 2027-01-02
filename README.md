@@ -42,6 +42,8 @@ conductor อ่าน `.env.local` เมื่อรันด้วย `ENV=lo
 | `JOB_QUEUE` | `job_status_event` | queue ที่ ML service ส่งผลกลับมา |
 | `MONGO_URI` | `mongodb://localhost:27017` | MongoDB |
 | `MONGO_DB` | `proteng_local` | ชื่อ database |
+| `EVALUATION_TIMEOUT` | ว่าง เท่ากับ `10m` | นานที่สุดที่ evaluation run หนึ่งรอผลของ plugin ปัจจุบันได้ ก่อนที่ sweeper จะถือว่า plugin นั้นล้มเหลวแล้วไปต่อ ตั้งเป็น duration ของ Go เช่น `30m` สำหรับ plugin ที่ช้าโดยธรรมชาติ |
+| `STAGE_TIMEOUTS` | ว่าง เท่ากับ `query=120m,evotune=180m,fittop=60m,mutation=180m` | นานที่สุดที่แต่ละ stage รันได้โดยไม่มีผลกลับมา ก่อนที่ sweeper จะตั้ง job เป็น `FAILED` พร้อมเขียนเหตุผลลง error log เขียนเป็นคู่ `stage=duration` คั่นด้วย comma เช่น `query=3m,fittop=2h` stage ที่ไม่ได้เขียนถึงหรือเขียนผิดรูปจะใช้ค่า default ของตัวเอง |
 | `STORAGE_EMULATOR_HOST` | ว่าง หรือ `http://localhost:4443` | ถ้าตั้ง library ของ GCS จะอ่าน artifact จาก fake-gcs แทน GCS จริง ปุ่มดาวน์โหลดในหน้าเว็บ local จึงใช้ได้ ใช้ในเครื่องเท่านั้น |
 | `PROJECT_ID`, `PRIVATE_KEY_ID`, `PRIVATE_KEY`, `CLIENT_EMAIL`, `CLIENT_ID`, `TOKEN_URI` | ว่างไว้ได้ | service account ของ GCP ใช้ตอนดาวน์โหลด artifact และค้น UniProt ผ่าน `storage/` ถ้าว่างไว้และไม่ได้ตั้ง `STORAGE_EMULATOR_HOST` conductor ยังเริ่มได้ แต่ endpoint เหล่านี้จะ error |
 
